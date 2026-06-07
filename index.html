@@ -142,12 +142,10 @@
     <h1>Terminal de crackage</h1>
     <p>Martèle le clavier — ou <b>tape l'écran</b> sur tablette — pour compiler ton programme d'intrusion.
     De temps en temps, le pare-feu réclame un <b>mot de passe verbal</b> : écris la bonne forme du verbe irrégulier selon la règle affichée.</p>
-    <div class="tb-lbl" style="margin-top:6px">Choisis ton niveau</div>
     <div class="lvl-row">
-      <button class="lvl" data-lvl="5e">5<sup>e</sup><small>invariables + A-B-B</small></button>
-      <button class="lvl" data-lvl="4e">4<sup>e</sup><small>+ i→a→u</small></button>
-      <button class="lvl" data-lvl="3e">3<sup>e</sup><small>tous les types</small></button>
+      <button class="lvl" id="startBtn">▸ Lancer l'intrusion</button>
     </div>
+    <div class="tb-lbl" style="margin-top:2px">Niveau 3<sup>e</sup> · tous les types de verbes · 45 s chrono</div>
   </div>
 
   <!-- ÉCRAN JEU -->
@@ -155,6 +153,7 @@
     <div class="topbar">
       <div class="tb-block"><span class="tb-lbl">Programme</span><div class="segs" id="segs"></div></div>
       <div class="tb-block"><span class="tb-lbl">Pare-feu</span><span class="lives" id="lives"></span></div>
+      <div class="tb-block"><span class="tb-lbl">Temps mission</span><span class="score" id="gtime">45s</span></div>
       <div class="spacer"></div>
       <div class="tb-block" style="align-items:flex-end"><span class="tb-lbl">Score</span><span class="score" id="score">0</span></div>
     </div>
@@ -202,7 +201,7 @@
   <!-- ÉCRAN ÉCHEC -->
   <div id="over" class="scr">
     <div class="end-title">Verrouillage</div>
-    <div class="end-sub">Le pare-feu t'a détecté. Reprends ton souffle et recommence.</div>
+    <div class="end-sub" id="over-sub">Le pare-feu t'a détecté. Reprends ton souffle et recommence.</div>
     <button class="restart" data-restart>↺ réessayer</button>
   </div>
 
@@ -216,6 +215,7 @@ const ACCESS_CODE = 'BESPIN-7742';   // code montré à la victoire (à saisir d
 const CHARS_PER_SEGMENT = 170;        // frappes/taps "utiles" par module (≈ vitesse de remplissage)
 const CHUNK = 4;                      // caractères révélés par frappe (effet "tape vite")
 const START_LIVES = 3;
+const GAME_TIME = 45;                 // timer global de la mission (en secondes) — ne décompte que pendant le martèlement
 
 const LEVELS = {
   '5e':{ segments:3, time:22, askPart:false, hint:true,  fams:['AAA','ABB'] },
@@ -345,19 +345,48 @@ const SOURCE =
    ============================================================ */
 let cfg, lives, score, segDone, segTotal, srcPtr, segChars, state;
 let timerId=null, timeLeft=0, current=null;
+let gameTimerId=null, gameTimeLeft=0;
 const TIMER_R=19, TIMER_LEN=2*Math.PI*TIMER_R;
 
 const $=id=>document.getElementById(id);
 function show(scr){document.querySelectorAll('.scr').forEach(s=>s.classList.remove('on'));$(scr).classList.add('on');}
 
-function startGame(level){
-  cfg=LEVELS[level]; lives=START_LIVES; score=0; segDone=0; segTotal=cfg.segments;
+function startGame(){
+  cfg=LEVELS['3e']; lives=START_LIVES; score=0; segDone=0; segTotal=cfg.segments;
   srcPtr=0; segChars=0; state='mash';
   $('stream').innerHTML='<span class="caret"></span>';
   renderTop(); updateBurst();
   show('game');
   $('overlay').classList.remove('on');
+  startGameTimer();
   focusGame();
+}
+
+/* timer global de la mission : ne décompte que pendant la phase 'mash'
+   (en pause pendant les défis de verbes, qui ont leur propre chrono) */
+function startGameTimer(){
+  gameTimeLeft=GAME_TIME;
+  renderGameTimer();
+  clearInterval(gameTimerId);
+  gameTimerId=setInterval(()=>{
+    if(state!=='mash') return;                 // pause pendant défi / écran de fin
+    gameTimeLeft-=0.1;
+    if(gameTimeLeft<=0){
+      gameTimeLeft=0; renderGameTimer();
+      clearInterval(gameTimerId);
+      state='done';
+      overGame('Temps écoulé — le programme n\'a pas eu le temps de compiler.');
+      return;
+    }
+    renderGameTimer();
+  },100);
+}
+function renderGameTimer(){
+  const t=Math.max(0,Math.ceil(gameTimeLeft));
+  const el=$('gtime');
+  el.textContent=t+'s';
+  el.style.color = gameTimeLeft<=10 ? 'rgb(255,90,90)' : '#e6faff';
+  el.style.textShadow = gameTimeLeft<=10 ? '0 0 8px rgba(255,90,90,.7)' : '0 0 6px rgba(127,219,255,.6)';
 }
 
 function renderTop(){
@@ -468,12 +497,18 @@ function wrong(timeout){
 
 function winGame(){
   state='done';
+  clearInterval(gameTimerId);
   $('win-score').textContent='Score : '+score;
   $('access-code').textContent=ACCESS_CODE;
   show('win');
   try{ window.parent.postMessage({type:'hack-success',code:ACCESS_CODE,score},'*'); }catch(e){}
 }
-function overGame(){ state='done'; show('over'); }
+function overGame(reason){
+  state='done';
+  clearInterval(gameTimerId);
+  $('over-sub').textContent = reason || 'Le pare-feu t\'a détecté. Reprends ton souffle et recommence.';
+  show('over');
+}
 
 function focusGame(){ /* place le focus clavier sur le document */ window.focus(); }
 
@@ -497,7 +532,7 @@ $('game').addEventListener('pointerdown',e=>{
 });
 $('validate').addEventListener('click',submit);
 
-document.querySelectorAll('.lvl').forEach(b=>b.addEventListener('click',()=>startGame(b.dataset.lvl)));
+$('startBtn').addEventListener('click',()=>startGame());
 document.querySelectorAll('[data-restart]').forEach(b=>b.addEventListener('click',()=>show('start')));
 </script>
 </body>
