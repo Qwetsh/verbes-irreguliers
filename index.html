@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Terminal de crackage — verbes irréguliers</title>
+<style>
+  /* ============================================================
+     CONFIG VISUELLE — palette holo (cohérente avec la galerie)
+     Pour rethemer une autre planète, change --c (couleur principale).
+     ============================================================ */
+  :root{
+    --c:127,219,255;        /* cyan Bespin/Alliance. Ambre Tatooine: 255,180,60 ; rouge Empire: 255,64,64 */
+    --ok:80,230,120;
+    --bad:255,64,64;
+    --warn:255,200,90;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    background:#04080f;color:#d6f6ff;font-family:'Courier New',monospace;
+    overflow:hidden;user-select:none;-webkit-user-select:none;
+    display:flex;align-items:center;justify-content:center;
+  }
+  #app{position:relative;width:100%;height:100%;max-width:760px;max-height:560px;
+    border:1px solid rgba(var(--c),.4);overflow:hidden;
+    background:radial-gradient(ellipse at 50% 0%,rgba(var(--c),.08),transparent 60%),#04080f;
+    box-shadow:inset 0 0 60px rgba(var(--c),.08)}
+  #app::before{content:"";position:absolute;inset:0;pointer-events:none;z-index:50;
+    background:repeating-linear-gradient(transparent 0,transparent 2px,rgba(var(--c),.04) 2px,rgba(var(--c),.04) 3px)}
+  .scr{position:absolute;inset:0;display:none;flex-direction:column}
+  .scr.on{display:flex}
+
+  /* ---------- écran de démarrage ---------- */
+  #start{align-items:center;justify-content:center;text-align:center;padding:24px;gap:14px}
+  #start .eyebrow{color:rgba(var(--c),.7);font-size:11px;letter-spacing:4px;text-transform:uppercase}
+  #start h1{color:rgb(var(--c));font-size:26px;letter-spacing:4px;text-transform:uppercase;
+    text-shadow:0 0 18px rgba(var(--c),.6);margin:2px 0 6px}
+  #start p{color:#8fb8d4;font-size:13px;line-height:1.6;max-width:520px}
+  #start .lvl-row{display:flex;gap:12px;margin-top:8px;flex-wrap:wrap;justify-content:center}
+  .lvl{background:rgba(var(--c),.08);border:1px solid rgba(var(--c),.5);color:rgb(var(--c));
+    font-family:inherit;font-size:15px;letter-spacing:3px;padding:12px 26px;cursor:pointer;
+    text-transform:uppercase;transition:all .15s;
+    clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px)}
+  .lvl:hover{background:rgba(var(--c),.2);box-shadow:0 0 14px rgba(var(--c),.5);transform:translateY(-2px)}
+  .lvl small{display:block;font-size:9px;letter-spacing:1px;color:#7aa6c4;margin-top:4px;text-transform:none}
+
+  /* ---------- écran de jeu ---------- */
+  #game{padding:0}
+  .topbar{display:flex;align-items:center;gap:14px;padding:10px 14px;
+    border-bottom:1px solid rgba(var(--c),.25);background:rgba(var(--c),.05);flex-wrap:wrap}
+  .tb-block{display:flex;flex-direction:column;gap:3px}
+  .tb-lbl{font-size:8px;letter-spacing:2px;color:#6a93b0;text-transform:uppercase}
+  .segs{display:flex;gap:5px}
+  .sg{width:26px;height:8px;background:rgba(0,20,40,.7);border:1px solid rgba(var(--c),.35)}
+  .sg.on{background:rgb(var(--c));box-shadow:0 0 8px rgba(var(--c),.7)}
+  .lives{font-size:15px;letter-spacing:3px;color:rgb(var(--bad))}
+  .lives .dead{opacity:.25}
+  .score{font-size:15px;font-weight:700;color:#e6faff;text-shadow:0 0 6px rgba(var(--c),.6)}
+  .spacer{flex:1}
+
+  .console{flex:1;position:relative;overflow:hidden;padding:12px 14px;background:#020509}
+  #stream{font-size:12.5px;line-height:1.45;color:rgba(var(--c),.92);
+    white-space:pre-wrap;word-break:break-all;text-shadow:0 0 4px rgba(var(--c),.4);height:100%;overflow:hidden}
+  #stream .caret{display:inline-block;width:8px;height:14px;background:rgb(var(--c));
+    vertical-align:-2px;animation:bl .8s steps(1) infinite;box-shadow:0 0 6px rgb(var(--c))}
+  @keyframes bl{0%,50%{opacity:1}50.01%,100%{opacity:0}}
+
+  .burst{padding:8px 14px 10px;border-top:1px solid rgba(var(--c),.2);background:rgba(var(--c),.04)}
+  .burst-lbl{display:flex;justify-content:space-between;font-size:9px;letter-spacing:2px;
+    color:#7aa6c4;text-transform:uppercase;margin-bottom:5px}
+  .burst-bar{height:7px;background:rgba(0,20,40,.7);border:1px solid rgba(var(--c),.3);overflow:hidden}
+  .burst-fill{height:100%;width:0%;background:linear-gradient(90deg,rgba(var(--c),.5),rgb(var(--c)));
+    box-shadow:0 0 8px rgba(var(--c),.6);transition:width .08s linear}
+  .hint-tap{text-align:center;font-size:10px;letter-spacing:2px;color:#5a7d96;
+    padding:6px;text-transform:uppercase;animation:pulse 1.6s ease-in-out infinite}
+  @keyframes pulse{0%,100%{opacity:.5}50%{opacity:1}}
+
+  /* ---------- overlay défi verbe ---------- */
+  #overlay{position:absolute;inset:0;z-index:60;display:none;align-items:center;justify-content:center;
+    background:rgba(2,6,12,.82);backdrop-filter:blur(2px)}
+  #overlay.on{display:flex}
+  .chal{width:min(440px,90%);background:rgba(8,28,48,.92);border:1px solid rgb(var(--c));
+    box-shadow:0 0 34px rgba(var(--c),.45),inset 0 0 22px rgba(var(--c),.1);padding:0;
+    clip-path:polygon(16px 0,100% 0,100% calc(100% - 16px),calc(100% - 16px) 100%,0 100%,0 16px);
+    animation:po .25s ease-out}
+  @keyframes po{0%{transform:scale(.85);opacity:0}100%{transform:scale(1);opacity:1}}
+  .chal.shake{animation:sh .4s}
+  @keyframes sh{0%,100%{transform:translateX(0)}25%{transform:translateX(-9px)}75%{transform:translateX(9px)}}
+  .chal-top{display:flex;justify-content:space-between;align-items:center;padding:10px 16px;
+    background:rgba(var(--c),.12);border-bottom:1px solid rgba(var(--c),.4)}
+  .chal-top .t{color:rgb(var(--c));font-size:11px;letter-spacing:3px;text-transform:uppercase}
+  .chal-timer{width:46px;height:46px;position:relative}
+  .chal-timer svg{transform:rotate(-90deg)}
+  .chal-timer .num{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+    font-size:15px;font-weight:700;color:#e6faff}
+  .chal-body{padding:18px 20px 20px}
+  .rule{background:rgba(var(--warn),.08);border-left:3px solid rgb(var(--warn));
+    color:#ffe7a0;font-size:12px;line-height:1.5;padding:9px 12px;margin-bottom:16px}
+  .rule b{color:#fff5d0}
+  .ask{text-align:center;color:#8fb8d4;font-size:12px;letter-spacing:1px;text-transform:uppercase;margin-bottom:6px}
+  .verb{text-align:center;color:#e6faff;font-size:30px;font-weight:700;letter-spacing:2px;
+    text-shadow:0 0 14px rgba(var(--c),.6)}
+  .verb .fr{display:block;font-size:13px;font-weight:400;color:#7aa6c4;letter-spacing:1px;margin-top:2px}
+  .answer{display:flex;gap:8px;margin-top:18px}
+  #ans{flex:1;background:rgba(0,18,36,.7);border:1px solid rgba(var(--c),.5);color:#e6faff;
+    font-family:inherit;font-size:18px;letter-spacing:2px;text-align:center;padding:12px;outline:none;
+    text-transform:lowercase}
+  #ans:focus{border-color:rgb(var(--c));box-shadow:0 0 12px rgba(var(--c),.4)}
+  #ans.bad{border-color:rgb(var(--bad));box-shadow:0 0 12px rgba(var(--bad),.5)}
+  #ans.good{border-color:rgb(var(--ok));box-shadow:0 0 12px rgba(var(--ok),.5)}
+  #validate{background:rgba(var(--c),.15);border:1px solid rgb(var(--c));color:rgb(var(--c));
+    font-family:inherit;font-size:13px;letter-spacing:2px;padding:0 18px;cursor:pointer;text-transform:uppercase}
+  #validate:hover{background:rgba(var(--c),.3)}
+  .feedback{text-align:center;font-size:12px;letter-spacing:1px;min-height:18px;margin-top:12px}
+  .feedback.ok{color:rgb(var(--ok))}
+  .feedback.no{color:rgb(var(--bad))}
+
+  /* ---------- écrans fin ---------- */
+  #win,#over{align-items:center;justify-content:center;text-align:center;padding:24px;gap:12px}
+  #win{background:radial-gradient(ellipse at 50% 40%,rgba(var(--ok),.12),transparent 60%)}
+  #over{background:radial-gradient(ellipse at 50% 40%,rgba(var(--bad),.14),transparent 60%)}
+  .end-title{font-size:28px;letter-spacing:6px;text-transform:uppercase;font-weight:700}
+  #win .end-title{color:rgb(var(--ok));text-shadow:0 0 20px rgba(var(--ok),.6)}
+  #over .end-title{color:rgb(var(--bad));text-shadow:0 0 20px rgba(var(--bad),.6)}
+  .end-sub{color:#8fb8d4;font-size:13px;letter-spacing:1px}
+  .code-box{margin-top:8px;background:rgba(var(--ok),.08);border:1px dashed rgb(var(--ok));
+    padding:12px 22px;color:#bdfccf;font-size:18px;letter-spacing:4px}
+  .code-box small{display:block;font-size:9px;letter-spacing:2px;color:#7aa6c4;margin-bottom:4px;text-transform:uppercase}
+  .restart{margin-top:10px;background:rgba(var(--c),.1);border:1px solid rgba(var(--c),.6);color:rgb(var(--c));
+    font-family:inherit;font-size:13px;letter-spacing:3px;padding:11px 26px;cursor:pointer;text-transform:uppercase;
+    clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px)}
+  .restart:hover{background:rgba(var(--c),.22);box-shadow:0 0 12px rgba(var(--c),.5)}
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- ÉCRAN DÉMARRAGE -->
+  <div id="start" class="scr on">
+    <div class="eyebrow">◤ Cité des nuages · Bespin · sécurité impériale</div>
+    <h1>Terminal de crackage</h1>
+    <p>Martèle le clavier — ou <b>tape l'écran</b> sur tablette — pour compiler ton programme d'intrusion.
+    De temps en temps, le pare-feu réclame un <b>mot de passe verbal</b> : écris la bonne forme du verbe irrégulier selon la règle affichée.</p>
+    <div class="tb-lbl" style="margin-top:6px">Choisis ton niveau</div>
+    <div class="lvl-row">
+      <button class="lvl" data-lvl="5e">5<sup>e</sup><small>invariables + A-B-B</small></button>
+      <button class="lvl" data-lvl="4e">4<sup>e</sup><small>+ i→a→u</small></button>
+      <button class="lvl" data-lvl="3e">3<sup>e</sup><small>tous les types</small></button>
+    </div>
+  </div>
+
+  <!-- ÉCRAN JEU -->
+  <div id="game" class="scr">
+    <div class="topbar">
+      <div class="tb-block"><span class="tb-lbl">Programme</span><div class="segs" id="segs"></div></div>
+      <div class="tb-block"><span class="tb-lbl">Pare-feu</span><span class="lives" id="lives"></span></div>
+      <div class="spacer"></div>
+      <div class="tb-block" style="align-items:flex-end"><span class="tb-lbl">Score</span><span class="score" id="score">0</span></div>
+    </div>
+    <div class="console"><div id="stream"></div></div>
+    <div class="burst">
+      <div class="burst-lbl"><span id="burst-status">Compilation du module</span><span id="burst-pct">0%</span></div>
+      <div class="burst-bar"><div class="burst-fill" id="burst-fill"></div></div>
+    </div>
+    <div class="hint-tap" id="taphint">▸ martèle le clavier / tape l'écran ◂</div>
+
+    <!-- OVERLAY DÉFI -->
+    <div id="overlay">
+      <div class="chal" id="chal">
+        <div class="chal-top">
+          <span class="t">⚠ Verrou de sécurité</span>
+          <div class="chal-timer">
+            <svg width="46" height="46"><circle cx="23" cy="23" r="19" fill="none" stroke="rgba(127,219,255,.18)" stroke-width="3"></circle>
+            <circle id="timer-arc" cx="23" cy="23" r="19" fill="none" stroke="rgb(127,219,255)" stroke-width="3" stroke-linecap="round"></circle></svg>
+            <div class="num" id="timer-num">0</div>
+          </div>
+        </div>
+        <div class="chal-body">
+          <div class="rule" id="rule"></div>
+          <div class="ask" id="ask"></div>
+          <div class="verb" id="verb"></div>
+          <div class="answer">
+            <input id="ans" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="forme du verbe">
+            <button id="validate">OK</button>
+          </div>
+          <div class="feedback" id="feedback"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ÉCRAN VICTOIRE -->
+  <div id="win" class="scr">
+    <div class="end-title">Accès accordé</div>
+    <div class="end-sub">Programme compilé · pare-feu impérial contourné</div>
+    <div class="end-sub" id="win-score">Score : 0</div>
+    <div class="code-box"><small>Code d'accès — recopie-le dans Genially</small><span id="access-code">BESPIN-7742</span></div>
+    <button class="restart" data-restart>↺ relancer</button>
+  </div>
+
+  <!-- ÉCRAN ÉCHEC -->
+  <div id="over" class="scr">
+    <div class="end-title">Verrouillage</div>
+    <div class="end-sub">Le pare-feu t'a détecté. Reprends ton souffle et recommence.</div>
+    <button class="restart" data-restart>↺ réessayer</button>
+  </div>
+
+</div>
+
+<script>
+/* ============================================================
+   CONFIG JEU — paramètres faciles à ajuster
+   ============================================================ */
+const ACCESS_CODE = 'BESPIN-7742';   // code montré à la victoire (à saisir dans Genially)
+const CHARS_PER_SEGMENT = 170;        // frappes/taps "utiles" par module (≈ vitesse de remplissage)
+const CHUNK = 4;                      // caractères révélés par frappe (effet "tape vite")
+const START_LIVES = 3;
+
+const LEVELS = {
+  '5e':{ segments:3, time:22, askPart:false, hint:true,  fams:['AAA','ABB'] },
+  '4e':{ segments:4, time:16, askPart:true,  hint:true,  fams:['AAA','ABB','ABC-iau'] },
+  '3e':{ segments:5, time:13, askPart:true,  hint:false, fams:['AAA','ABB','ABA','ABC-iau','ABC-oken','ABC-own','ABC'] }
+};
+
+/* ============================================================
+   BANQUE DE VERBES — classés par TYPE (règle pédagogique)
+   pret/part = formes acceptées (minuscules). fr = aide.
+   ============================================================ */
+const VERBS = [
+  // AAA — invariables
+  {b:'cut',pret:['cut'],part:['cut'],fr:'couper',fam:'AAA'},
+  {b:'put',pret:['put'],part:['put'],fr:'mettre',fam:'AAA'},
+  {b:'let',pret:['let'],part:['let'],fr:'laisser',fam:'AAA'},
+  {b:'hit',pret:['hit'],part:['hit'],fr:'frapper',fam:'AAA'},
+  {b:'cost',pret:['cost'],part:['cost'],fr:'coûter',fam:'AAA'},
+  {b:'hurt',pret:['hurt'],part:['hurt'],fr:'blesser',fam:'AAA'},
+  {b:'set',pret:['set'],part:['set'],fr:'fixer',fam:'AAA'},
+  {b:'shut',pret:['shut'],part:['shut'],fr:'fermer',fam:'AAA'},
+  {b:'read',pret:['read'],part:['read'],fr:'lire',fam:'AAA'},
+  {b:'cast',pret:['cast'],part:['cast'],fr:'jeter',fam:'AAA'},
+  // ABB — prétérit = participe
+  {b:'buy',pret:['bought'],part:['bought'],fr:'acheter',fam:'ABB'},
+  {b:'bring',pret:['brought'],part:['brought'],fr:'apporter',fam:'ABB'},
+  {b:'think',pret:['thought'],part:['thought'],fr:'penser',fam:'ABB'},
+  {b:'catch',pret:['caught'],part:['caught'],fr:'attraper',fam:'ABB'},
+  {b:'teach',pret:['taught'],part:['taught'],fr:'enseigner',fam:'ABB'},
+  {b:'fight',pret:['fought'],part:['fought'],fr:'combattre',fam:'ABB'},
+  {b:'find',pret:['found'],part:['found'],fr:'trouver',fam:'ABB'},
+  {b:'make',pret:['made'],part:['made'],fr:'fabriquer',fam:'ABB'},
+  {b:'say',pret:['said'],part:['said'],fr:'dire',fam:'ABB'},
+  {b:'sell',pret:['sold'],part:['sold'],fr:'vendre',fam:'ABB'},
+  {b:'tell',pret:['told'],part:['told'],fr:'raconter',fam:'ABB'},
+  {b:'sleep',pret:['slept'],part:['slept'],fr:'dormir',fam:'ABB'},
+  {b:'keep',pret:['kept'],part:['kept'],fr:'garder',fam:'ABB'},
+  {b:'feel',pret:['felt'],part:['felt'],fr:'ressentir',fam:'ABB'},
+  {b:'leave',pret:['left'],part:['left'],fr:'quitter',fam:'ABB'},
+  {b:'lose',pret:['lost'],part:['lost'],fr:'perdre',fam:'ABB'},
+  {b:'win',pret:['won'],part:['won'],fr:'gagner',fam:'ABB'},
+  {b:'send',pret:['sent'],part:['sent'],fr:'envoyer',fam:'ABB'},
+  {b:'spend',pret:['spent'],part:['spent'],fr:'dépenser',fam:'ABB'},
+  {b:'hold',pret:['held'],part:['held'],fr:'tenir',fam:'ABB'},
+  {b:'hear',pret:['heard'],part:['heard'],fr:'entendre',fam:'ABB'},
+  {b:'pay',pret:['paid'],part:['paid'],fr:'payer',fam:'ABB'},
+  {b:'meet',pret:['met'],part:['met'],fr:'rencontrer',fam:'ABB'},
+  {b:'get',pret:['got'],part:['got','gotten'],fr:'obtenir',fam:'ABB'},
+  {b:'build',pret:['built'],part:['built'],fr:'construire',fam:'ABB'},
+  {b:'sit',pret:['sat'],part:['sat'],fr:'s\'asseoir',fam:'ABB'},
+  {b:'stand',pret:['stood'],part:['stood'],fr:'être debout',fam:'ABB'},
+  // ABA — base = participe
+  {b:'come',pret:['came'],part:['come'],fr:'venir',fam:'ABA'},
+  {b:'become',pret:['became'],part:['become'],fr:'devenir',fam:'ABA'},
+  {b:'run',pret:['ran'],part:['run'],fr:'courir',fam:'ABA'},
+  // ABC — i → a → u
+  {b:'sing',pret:['sang'],part:['sung'],fr:'chanter',fam:'ABC-iau'},
+  {b:'drink',pret:['drank'],part:['drunk'],fr:'boire',fam:'ABC-iau'},
+  {b:'swim',pret:['swam'],part:['swum'],fr:'nager',fam:'ABC-iau'},
+  {b:'ring',pret:['rang'],part:['rung'],fr:'sonner',fam:'ABC-iau'},
+  {b:'begin',pret:['began'],part:['begun'],fr:'commencer',fam:'ABC-iau'},
+  {b:'sink',pret:['sank'],part:['sunk'],fr:'couler',fam:'ABC-iau'},
+  // ABC — prétérit en o, participe en -en
+  {b:'break',pret:['broke'],part:['broken'],fr:'casser',fam:'ABC-oken'},
+  {b:'speak',pret:['spoke'],part:['spoken'],fr:'parler',fam:'ABC-oken'},
+  {b:'steal',pret:['stole'],part:['stolen'],fr:'voler',fam:'ABC-oken'},
+  {b:'freeze',pret:['froze'],part:['frozen'],fr:'geler',fam:'ABC-oken'},
+  {b:'choose',pret:['chose'],part:['chosen'],fr:'choisir',fam:'ABC-oken'},
+  {b:'wake',pret:['woke'],part:['woken'],fr:'réveiller',fam:'ABC-oken'},
+  // ABC — prétérit en -ew, participe en -own
+  {b:'blow',pret:['blew'],part:['blown'],fr:'souffler',fam:'ABC-own'},
+  {b:'grow',pret:['grew'],part:['grown'],fr:'grandir',fam:'ABC-own'},
+  {b:'know',pret:['knew'],part:['known'],fr:'savoir',fam:'ABC-own'},
+  {b:'throw',pret:['threw'],part:['thrown'],fr:'jeter',fam:'ABC-own'},
+  {b:'fly',pret:['flew'],part:['flown'],fr:'voler (dans les airs)',fam:'ABC-own'},
+  // ABC — autres trois-formes fréquents
+  {b:'give',pret:['gave'],part:['given'],fr:'donner',fam:'ABC'},
+  {b:'take',pret:['took'],part:['taken'],fr:'prendre',fam:'ABC'},
+  {b:'write',pret:['wrote'],part:['written'],fr:'écrire',fam:'ABC'},
+  {b:'drive',pret:['drove'],part:['driven'],fr:'conduire',fam:'ABC'},
+  {b:'eat',pret:['ate'],part:['eaten'],fr:'manger',fam:'ABC'},
+  {b:'fall',pret:['fell'],part:['fallen'],fr:'tomber',fam:'ABC'},
+  {b:'see',pret:['saw'],part:['seen'],fr:'voir',fam:'ABC'},
+  {b:'go',pret:['went'],part:['gone'],fr:'aller',fam:'ABC'},
+  {b:'do',pret:['did'],part:['done'],fr:'faire',fam:'ABC'},
+  {b:'wear',pret:['wore'],part:['worn'],fr:'porter',fam:'ABC'},
+  {b:'forget',pret:['forgot'],part:['forgotten'],fr:'oublier',fam:'ABC'},
+  {b:'ride',pret:['rode'],part:['ridden'],fr:'monter (à cheval)',fam:'ABC'},
+  {b:'rise',pret:['rose'],part:['risen'],fr:'se lever',fam:'ABC'}
+];
+
+const RULES = {
+  'AAA':'Verbe <b>invariable (A-A-A)</b> : les trois formes sont identiques.',
+  'ABB':'Verbe <b>A-B-B</b> : prétérit et participe passé sont identiques.',
+  'ABA':'Verbe <b>A-B-A</b> : le participe passé reprend la base verbale.',
+  'ABC':'Verbe <b>A-B-C</b> : trois formes différentes.',
+  'ABC-iau':'Verbe <b>A-B-C</b> à voyelle qui change : <b>i → a → u</b>.',
+  'ABC-oken':'Verbe <b>A-B-C</b> : prétérit en <b>-o-</b>, participe en <b>-en</b>.',
+  'ABC-own':'Verbe <b>A-B-C</b> : prétérit en <b>-ew</b>, participe en <b>-own</b>.'
+};
+
+const SOURCE =
+"> root@bespin-cloudcity:~# initiating intrusion sequence\n"+
+"loading kernel modules ... [OK]\n"+
+"bypassing firewall layer 0x7F2A ...\n"+
+"for (let node of imperialGrid) { node.unlock(0xDEAD); }\n"+
+"decrypt(payload, key='kyber') => ████ ████ ██\n"+
+"scanning ports: 22 80 443 1138 1977 ... open\n"+
+"inject:: while(!access){ bruteforce(verbTable); }\n"+
+"GET /archives/irregular_verbs HTTP/2 200 OK\n"+
+"sudo mount /dev/holocron /mnt/secret\n"+
+"0xA1 0xF4 0x9C 0x33 0x7E 0x0B 0xCC 0x21 0x55 0xE8\n"+
+"def crack(target): return target.split('::').reverse()\n"+
+"rerouting power from shield generator ...\n"+
+"> compiling exploit module ............ \n"+
+"if (token.valid) grantAccess(); else triggerLockout();\n"+
+"trace route -> tatooine -> hoth -> dagobah -> deathstar\n"+
+"buffer<<0x4F<<0x2A<<0x88; flush(); commit(); push(origin);\n"+
+"WARNING: imperial sentinel ping detected ... evading\n"+
+"hashing credentials sha-1138 ... done\n"+
+"> uploading worm to mainframe [#########.] 91%\n"+
+"const fragment = archive.recover('bespin'); // got it\n"+
+"echo 'may the source be with you' >> /var/log/rebel\n";
+
+/* ============================================================
+   ÉTAT + LOGIQUE
+   ============================================================ */
+let cfg, lives, score, segDone, segTotal, srcPtr, segChars, state;
+let timerId=null, timeLeft=0, current=null;
+const TIMER_R=19, TIMER_LEN=2*Math.PI*TIMER_R;
+
+const $=id=>document.getElementById(id);
+function show(scr){document.querySelectorAll('.scr').forEach(s=>s.classList.remove('on'));$(scr).classList.add('on');}
+
+function startGame(level){
+  cfg=LEVELS[level]; lives=START_LIVES; score=0; segDone=0; segTotal=cfg.segments;
+  srcPtr=0; segChars=0; state='mash';
+  $('stream').innerHTML='<span class="caret"></span>';
+  renderTop(); updateBurst();
+  show('game');
+  $('overlay').classList.remove('on');
+  focusGame();
+}
+
+function renderTop(){
+  let segs='';
+  for(let i=0;i<segTotal;i++) segs+='<div class="sg'+(i<segDone?' on':'')+'"></div>';
+  $('segs').innerHTML=segs;
+  let hearts='';
+  for(let i=0;i<START_LIVES;i++) hearts+='<span class="'+(i<lives?'':'dead')+'">◆</span>';
+  $('lives').innerHTML=hearts;
+  $('score').textContent=score;
+}
+
+function updateBurst(){
+  const pct=Math.min(100,Math.round(segChars/CHARS_PER_SEGMENT*100));
+  $('burst-fill').style.width=pct+'%';
+  $('burst-pct').textContent=pct+'%';
+  $('burst-status').textContent = pct>=100 ? 'Module prêt' : 'Compilation du module '+(segDone+1)+' / '+segTotal;
+}
+
+/* effet "tape vite" : chaque frappe révèle un bloc de SOURCE */
+function mashTick(){
+  if(state!=='mash') return;
+  let chunk='';
+  for(let i=0;i<CHUNK;i++){ chunk+=SOURCE[srcPtr]; srcPtr=(srcPtr+1)%SOURCE.length; }
+  const s=$('stream');
+  let txt=s.textContent.replace(/​$/,'')+chunk;     // (caret géré via innerHTML)
+  if(txt.length>3500) txt=txt.slice(-3000);
+  s.innerHTML=esc(txt)+'<span class="caret"></span>';
+  s.scrollTop=s.scrollHeight;
+  segChars+=CHUNK;
+  updateBurst();
+  if(segChars>=CHARS_PER_SEGMENT) launchChallenge();
+}
+function esc(t){return t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+
+function pickVerb(){
+  const pool=VERBS.filter(v=>cfg.fams.includes(v.fam));
+  return pool[Math.floor(Math.random()*pool.length)];
+}
+
+function launchChallenge(){
+  state='challenge';
+  const v=pickVerb();
+  const wantPart = cfg.askPart && Math.random()<0.5;
+  current={ v, key:wantPart?'part':'pret', accept: wantPart?v.part:v.pret };
+  $('rule').innerHTML=RULES[v.fam];
+  $('ask').textContent = wantPart ? 'Écris le participe passé' : 'Écris le prétérit';
+  $('verb').innerHTML = v.b + (cfg.hint ? '<span class="fr">('+v.fr+')</span>' : '');
+  const ans=$('ans'); ans.value=''; ans.className='';
+  $('feedback').textContent=''; $('feedback').className='feedback';
+  $('overlay').classList.add('on');
+  setTimeout(()=>ans.focus(),60);
+  startTimer(cfg.time);
+}
+
+function startTimer(sec){
+  timeLeft=sec;
+  const arc=$('timer-arc');
+  arc.style.strokeDasharray=TIMER_LEN;
+  const tick=()=>{
+    $('timer-num').textContent=Math.ceil(timeLeft);
+    const frac=Math.max(0,timeLeft/sec);
+    arc.style.strokeDashoffset=TIMER_LEN*(1-frac);
+    arc.style.stroke = frac>0.33 ? 'rgb(127,219,255)' : 'rgb(255,90,90)';
+  };
+  tick();
+  clearInterval(timerId);
+  timerId=setInterval(()=>{
+    timeLeft-=0.1;
+    if(timeLeft<=0){ clearInterval(timerId); wrong(true); return; }
+    tick();
+  },100);
+}
+
+function submit(){
+  if(state!=='challenge') return;
+  const val=$('ans').value.trim().toLowerCase();
+  if(!val) return;
+  if(current.accept.includes(val)) correct();
+  else wrong(false);
+}
+
+function correct(){
+  clearInterval(timerId);
+  const ans=$('ans'); ans.className='good';
+  const fb=$('feedback'); fb.className='feedback ok'; fb.textContent='✓ Accès accordé';
+  score += 100 + Math.ceil(timeLeft)*5;
+  renderTop();
+  setTimeout(()=>{
+    $('overlay').classList.remove('on');
+    segDone++; segChars=0; renderTop(); updateBurst();
+    if(segDone>=segTotal){ winGame(); }
+    else { state='mash'; focusGame(); }
+  },650);
+}
+
+function wrong(timeout){
+  lives--; renderTop();
+  const ans=$('ans'); ans.className='bad';
+  const chal=$('chal'); chal.classList.add('shake'); setTimeout(()=>chal.classList.remove('shake'),420);
+  const fb=$('feedback'); fb.className='feedback no';
+  const sol=current.accept[0];
+  fb.textContent = timeout ? ('⏱ Trop lent ! réponse : '+sol) : ('✗ Faux — réessaie');
+  if(lives<=0){ clearInterval(timerId); setTimeout(overGame,800); return; }
+  if(timeout){ clearInterval(timerId); setTimeout(()=>startTimer(cfg.time),300); }
+  ans.value=''; setTimeout(()=>{ans.className='';ans.focus();},200);
+}
+
+function winGame(){
+  state='done';
+  $('win-score').textContent='Score : '+score;
+  $('access-code').textContent=ACCESS_CODE;
+  show('win');
+  try{ window.parent.postMessage({type:'hack-success',code:ACCESS_CODE,score},'*'); }catch(e){}
+}
+function overGame(){ state='done'; show('over'); }
+
+function focusGame(){ /* place le focus clavier sur le document */ window.focus(); }
+
+/* ============================================================
+   ENTRÉES (clavier + tactile)
+   ============================================================ */
+// martelage : toute touche pendant la phase mash
+window.addEventListener('keydown',e=>{
+  if(state==='mash'){
+    // ignore les touches de navigation pour rester dans l'iframe
+    if(['Tab','F5','F11','F12'].includes(e.key)) return;
+    e.preventDefault();
+    mashTick();
+  } else if(state==='challenge' && e.key==='Enter'){
+    e.preventDefault(); submit();
+  }
+});
+// tablette / souris : taper la console compte comme une frappe
+$('game').addEventListener('pointerdown',e=>{
+  if(state==='mash' && !e.target.closest('#overlay')){ e.preventDefault(); mashTick(); }
+});
+$('validate').addEventListener('click',submit);
+
+document.querySelectorAll('.lvl').forEach(b=>b.addEventListener('click',()=>startGame(b.dataset.lvl)));
+document.querySelectorAll('[data-restart]').forEach(b=>b.addEventListener('click',()=>show('start')));
+</script>
+</body>
+</html>
